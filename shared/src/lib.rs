@@ -75,3 +75,4 @@ pub fn  count_up(monitors: &[Monitor]) -> usize {
         .filter(|monitor| monitor.status() == Status::Up)
         .count()
 }
+

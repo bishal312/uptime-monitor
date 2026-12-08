@@ -1,0 +1,1 @@
+ALTER DATABASE "uptime-monitor" OWNER TO "uptime-monitor";
