@@ -1,11 +1,12 @@
 use axum::{
     Json,
     extract::{Path, State},
-    http::StatusCode,
+    http::{StatusCode, HeaderMap},
 };
+use url::Url;
 
 use shared::{Monitor, NewMonitor};
-use crate::state::AppState;
+use crate::{error::AppError, state::AppState};
 
 // GET /monitors
 pub async fn list_monitors(
@@ -66,3 +67,34 @@ pub async fn delete_monitor(
     }
 }
 
+pub fn client_name(header: &HeaderMap) -> String {
+    header
+        .get("x-client")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("unknown")
+        .to_string()
+}
+
+fn validate_url(input: &str) -> Result<String, AppError> {
+    let input = input.trim();
+
+    if input.is_empty() {
+        return Err(AppError::BadRequest("Url cannot be empty".to_string()))
+    }
+
+    if input.len() > 2048 {
+        return Err(AppError::BadRequest("URL too long".to_string()))
+    }
+
+    let url = Url::parse(input).map_err(|_| {
+        AppError::BadRequest("Invalid URL".to_string())
+    })?;
+
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(AppError::BadRequest(
+            "only http:// and https:// URLs can be monitored".to_string()
+        ));
+    };
+
+    Ok(url.to_string())
+}
