@@ -7,6 +7,7 @@ use axum::{
 use shared::{Monitor, NewMonitor};
 use crate::state::AppState;
 
+// GET /monitors
 pub async fn list_monitors(
     State(state): State<AppState>
 ) -> Result<Json<Vec<Monitor>>, StatusCode> {
@@ -26,6 +27,7 @@ pub async fn list_monitors(
     Ok(Json(monitors))
 }
 
+// POST /monitors
 pub async fn create_monitor(
     State(state): State<AppState>,
     Json(new_monitor): Json<NewMonitor>,
@@ -44,4 +46,22 @@ pub async fn create_monitor(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     Ok((StatusCode::CREATED,Json(monitor)))
+}
+
+// DELETE /monitors/:id
+pub async fn delete_monitor(
+    State(state): State<AppState>,
+    Path(id): Path<i64>
+) -> StatusCode {
+    let result = sqlx::query!(
+        "DELETE FROM monitors WHERE id = $1", id
+    )
+    .execute(&state.pool)
+    .await;
+
+    match result {
+        Ok(done) if done.rows_affected() == 1 => StatusCode::NO_CONTENT,
+        Ok(_) => StatusCode::NOT_FOUND,
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR,
+    }
 }
