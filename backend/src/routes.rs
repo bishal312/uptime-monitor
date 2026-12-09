@@ -11,7 +11,7 @@ use crate::{error::AppError, state::AppState};
 // GET /monitors
 pub async fn list_monitors(
     State(state): State<AppState>
-) -> Result<Json<Vec<Monitor>>, StatusCode> {
+) -> Result<Json<Vec<Monitor>>, AppError> {
     let monitors = sqlx::query_as!(
         Monitor,
         r#"
@@ -22,8 +22,7 @@ pub async fn list_monitors(
         "#
     )
     .fetch_all(&state.pool)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    .await?;
 
     Ok(Json(monitors))
 }
@@ -31,8 +30,10 @@ pub async fn list_monitors(
 // POST /monitors
 pub async fn create_monitor(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(new_monitor): Json<NewMonitor>,
-) -> Result<(StatusCode, Json<Monitor>), StatusCode> {
+) -> Result<(StatusCode, Json<Monitor>), AppError> {
+    let url = validate_url(&new_monitor.url)?;
     let monitor = sqlx::query_as!(
         Monitor,
         r#"
@@ -40,11 +41,12 @@ pub async fn create_monitor(
             RETURNING id, url, is_up, status_code, response_ms,
             EXTRACT(EPOCH FROM now() - last_checked_at)::BIGINT AS "checked_secs_ago?"
         "#,
-        new_monitor.url
+        url
     )
     .fetch_one(&state.pool)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    .await?;
+
+    tracing::info!(client = %client_name(&headers), url = %monitor.url, "monitor added");
 
     Ok((StatusCode::CREATED,Json(monitor)))
 }
@@ -53,18 +55,19 @@ pub async fn create_monitor(
 pub async fn delete_monitor(
     State(state): State<AppState>,
     Path(id): Path<i64>
-) -> StatusCode {
+) -> Result<StatusCode, AppError> {
     let result = sqlx::query!(
         "DELETE FROM monitors WHERE id = $1", id
     )
     .execute(&state.pool)
-    .await;
+    .await?;
 
-    match result {
-        Ok(done) if done.rows_affected() == 1 => StatusCode::NO_CONTENT,
-        Ok(_) => StatusCode::NOT_FOUND,
-        Err(_) => StatusCode::INTERNAL_SERVER_ERROR,
-    }
+    if result.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    };
+
+    tracing::info!(id, "monitor removed");
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub fn client_name(header: &HeaderMap) -> String {
