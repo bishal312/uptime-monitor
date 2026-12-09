@@ -65,3 +65,4 @@ pub async fn delete_monitor(
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR,
     }
 }
+
