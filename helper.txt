@@ -1,0 +1,3 @@
+Get-Content .\backend\migrations\20261208_create_uptime_monitor.sql | docker compose exec -T db psql -U uptime-monitor -d uptime-monitor
+
+docker compose exec db psql -U uptime-monitor -d uptime-monitor -c '\dt'
