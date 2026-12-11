@@ -1,4 +1,4 @@
-use std::{sync::Arc, time::{Duration, Instant}};
+use std::{time::{Duration, Instant}};
 use tokio::{task::JoinSet, time::MissedTickBehavior};
 use crate::state::AppState;
 
@@ -45,8 +45,18 @@ async fn check_all(
     }
 
     while let Some(finished) = (checks).join_next().await {
-        if let Ok(Err(err)) = finished {
-            tracing::error!("saving a check result has failed: {err}");
+        // if let Ok(Err(err)) = finished {
+        //     tracing::error!("saving a check result has failed: {err}");
+        // }
+
+        match finished {
+            Ok(Ok(())) => {},
+            Ok(Err(err)) => {
+                tracing::error!("saving a check result failed: {err}");
+            }
+            Err(join_error) => {
+                tracing::error!("monitor task failed: {join_error}");
+            }
         }
     }
     Ok(())
