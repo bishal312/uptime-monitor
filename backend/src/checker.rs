@@ -10,7 +10,7 @@ pub fn http_client() -> reqwest::Client {
         .timeout(TIMEOUT)
         .user_agent("Pulse uptime monitor")
         .build()
-        .expect("Failed to crate HTTP client")
+        .expect("Failed to create HTTP client")
 }
 
 pub fn spawn(state: AppState) {
@@ -18,16 +18,8 @@ pub fn spawn(state: AppState) {
         let mut ticker = tokio::time::interval(CHECK_EVERY);
         ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
 
-        // Prevents overlapping rounds if a check cycle runs longer than CHECK_EVERY.
-        let run_lock = Arc::new(tokio::sync::Mutex::new(()));
-
         loop {
             ticker.tick().await;
-
-            let Ok(_guard) = run_lock.try_lock() else {
-                tracing::warn!("skipping check round because previous round is still running");
-                continue;
-            };
 
             if let Err(err) = check_all(&state).await {
                 tracing::error!("a round of checks failed: {err}");
