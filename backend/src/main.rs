@@ -2,6 +2,7 @@ mod routes;
 mod state;
 mod error;
 mod checker;
+mod telemetry;
 use sqlx::postgres::PgPoolOptions;
 use axum::routing::{delete, get, post};
 use axum::Router;
