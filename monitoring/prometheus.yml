@@ -1,0 +1,11 @@
+# visite /metrics page on a timer and each visit is called a scrape
+# stores every number with the time and reads it (time series)
+# answers questions about that history in its query language PromQL
+
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: 'pulse_backend'
+    static_configs:
+      - targets: ['host.docker.internal:3000']
