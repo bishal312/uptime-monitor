@@ -1,7 +1,10 @@
 use std::time::{Duration, Instant};
 
+use axum::{extract::{MatchedPath, Request}, middleware::Next, response::Response};
 use metrics_exporter_prometheus::{Matcher, PrometheusBuilder, PrometheusHandle};
 use metrics_util::MetricKindMask;
+
+use crate::routes::client_name;
 
 pub fn install_recorder() -> PrometheusHandle {
     const LATENCY_BUCKETS: &[f64] = &[
@@ -27,3 +30,34 @@ pub fn install_recorder() -> PrometheusHandle {
     });
     handle
 }
+
+pub async fn track_http(request: Request, next:Next) -> Response {
+    let started = Instant::now();
+
+    let path = request
+        .extensions()
+        .get::<MatchedPath>()
+        .map(|matched| matched.as_str().to_string())
+        .unwrap_or_else(|| "unmatched".to_string());
+
+    let method = request.method().to_string();
+    let client = client_name(request.headers());
+
+    let response = next.run(request).await;
+
+    let status = response.status().as_u16().to_string();
+
+    let labels = [
+        ("method", method),
+        ("path", path),
+        ("status", status),
+        ("client", client),
+    ];
+
+    metrics::counter!("http_request_total", &labels).increment(1);
+    metrics::histogram!("http_request_duration_seconds", &labels)
+        .record(started.elapsed().as_secs_f64());
+
+    response
+}
+
