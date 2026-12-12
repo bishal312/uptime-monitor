@@ -91,6 +91,13 @@ pub async fn check_one(state: &AppState, id:i64, url: &str, was_up: Option<bool>
         .execute(&state.pool)
         .await?;
 
+    metrics::gauge!("monitor_up", "url" => url.to_string()).set(if is_up { 1.0 } else {
+        0.0        
+    });
+    if result.is_ok() {
+        metrics::gauge!("monitor_response_seconds", "url" => url.to_string()).set(elapsed.as_secs_f64());
+    }
+
     if was_up != Some(is_up) {
         if is_up {
             tracing::info!("monitor {id} is up");

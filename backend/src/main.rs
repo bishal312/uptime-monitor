@@ -3,6 +3,9 @@ mod state;
 mod error;
 mod checker;
 mod telemetry;
+use std::future::ready;
+
+use axum::middleware;
 use sqlx::postgres::PgPoolOptions;
 use axum::routing::{delete, get, post};
 use axum::Router;
@@ -18,6 +21,8 @@ use crate::state::AppState;
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn  std::error::Error>> {
     tracing_subscriber::fmt::init();
+    let metrics_handle = telemetry::install_recorder();
+
     dotenvy::dotenv().ok();
 
     let database_url = std::env::var("DATABASE_URL")?;
@@ -45,6 +50,8 @@ async fn main() -> Result<(), Box<dyn  std::error::Error>> {
         .route("/monitors", get(routes::list_monitors))
         .route("/monitors", post(routes::create_monitor))
         .route("/monitors/{id}", delete(routes::delete_monitor))
+        .route_layer(middleware::from_fn(telemetry::track_http))
+        .route("/metrics", get(move || std::future::ready(metrics_handle.render())))
         .layer(cors)
         .with_state(state);
 
