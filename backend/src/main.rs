@@ -33,12 +33,19 @@ async fn main() -> Result<(), Box<dyn  std::error::Error>> {
         .allow_methods([Method::GET, Method::POST, Method::DELETE])
         .allow_headers([CONTENT_TYPE, HeaderName::from_static("x-client")]);
 
+    let state = AppState {
+            pool,
+            http: checker::http_client()
+        };
+
+    checker::spawn(state.clone());
+
     let app: Router = Router::new()
         .route("/monitors", get(routes::list_monitors))
         .route("/monitors", post(routes::create_monitor))
         .route("/monitors/{id}", delete(routes::delete_monitor))
         .layer(cors)
-        .with_state(AppState { pool });
+        .with_state(state);
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await?;
 

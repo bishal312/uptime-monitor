@@ -62,7 +62,7 @@ async fn check_all(
     Ok(())
 }
 
-async fn check_one(state: &AppState, id:i64, url: &str, was_up: Option<bool>)
+pub async fn check_one(state: &AppState, id:i64, url: &str, was_up: Option<bool>)
 -> Result<(), sqlx::Error> {
     let started = Instant::now();
     let result = state.http.get(url).send().await;
