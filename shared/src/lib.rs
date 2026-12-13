@@ -76,7 +76,7 @@ pub fn  count_up(monitors: &[Monitor]) -> usize {
         .count()
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct ApiError {
     pub error: String,
 }

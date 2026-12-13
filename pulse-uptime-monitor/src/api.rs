@@ -1,5 +1,7 @@
 const BASE_URL: &str = "http://localhost:3000";
 const CLIENT: &str = "tauri";
+use gloo_net::http::{Request, Response};
+use shared::{ApiError, Monitor, NewMonitor};
 
 fn to_text(error: gloo_net::Error) -> String {
     error.to_string()
@@ -34,7 +36,7 @@ pub async fn add_monitor(url: String) -> Result<Monitor, String> {
     .map_err(to_text)?;
 
 
-    if !response.Ok() {
+    if !response.ok() {
         return Err(api_error(response).await);
     }
 
@@ -52,5 +54,5 @@ pub async fn remove_monitor(id: i64) -> Result<(), String> {
         return Err(api_error(response).await);
     }
 
-    Ok()
+    Ok(())
 }

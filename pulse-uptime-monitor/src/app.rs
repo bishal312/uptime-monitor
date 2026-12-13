@@ -1,67 +1,110 @@
+use leptos::prelude::*;
 use leptos::task::spawn_local;
-use leptos::{ev::SubmitEvent, prelude::*};
-use serde::{Deserialize, Serialize};
-use wasm_bindgen::prelude::*;
+use shared::{Monitor, count_up};
+use std::time::Duration;
 
-#[wasm_bindgen]
-extern "C" {
-    #[wasm_bindgen(js_namespace = ["window", "__TAURI__", "core"])]
-    async fn invoke(cmd: &str, args: JsValue) -> JsValue;
-}
-
-#[derive(Serialize, Deserialize)]
-struct GreetArgs<'a> {
-    name: &'a str,
-}
+use crate::api;
 
 #[component]
 pub fn App() -> impl IntoView {
-    let (name, set_name) = signal(String::new());
-    let (greet_msg, set_greet_msg) = signal(String::new());
+    let (monitors, set_monitors) = signal(Vec::<Monitor>::new());
+    let (input, set_input) = signal(String::new());
+    let (error, set_error) = signal(None::<String>);
 
-    let update_name = move |ev| {
-        let v = event_target_value(&ev);
-        set_name.set(v);
+    let refresh = move || {
+        spawn_local(async move {
+            match api::fetch_monitors().await {
+                Ok(list) => set_monitors.set(list),
+                Err(err) => set_error.set(Some(err)),
+            }
+        })
     };
 
-    let greet = move |ev: SubmitEvent| {
-        ev.prevent_default();
-        spawn_local(async move {
-            let name = name.get_untracked();
-            if name.is_empty() {
-                return;
-            }
+    refresh();
+    set_interval(refresh, Duration::from_secs(2));
 
-            let args = serde_wasm_bindgen::to_value(&GreetArgs { name: &name }).unwrap();
-            // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-            let new_msg = invoke("greet", args).await.as_string().unwrap();
-            set_greet_msg.set(new_msg);
-        });
+    let add = move || {
+        let url = input.get_untracked();
+        if url.trim().is_empty() {
+            return;
+        }
+
+        spawn_local(async move {
+            match api::add_monitor(url).await {
+                Ok(_) => {
+                    set_input.set(String::new());
+                    set_error.set(None);
+                    refresh();
+                }
+                Err(message) => set_error.set(Some(message)),
+            }
+        })
+    };
+
+    let remove = move |id: i64| {
+        spawn_local(async move {
+            match api::remove_monitor(id).await {
+                Ok(()) => refresh(),
+                Err(message) => set_error.set(Some(message)),
+            }
+        })
     };
 
     view! {
-        <main class="container">
-            <h1>"Welcome to Tauri + Leptos"</h1>
+        <main class="app">
+            <header>
+                <h1>"Pulse • Tauri"</h1>
+                <span class="summary">
+                    {move || {
+                        let list = monitors.get();
+                        format!("{} / {} up", count_up(&list), list.len())
+                    }}
+                </span>
+            </header>
 
-            <div class="row">
-                <a href="https://tauri.app" target="_blank">
-                    <img src="public/tauri.svg" class="logo tauri" alt="Tauri logo"/>
-                </a>
-                <a href="https://docs.rs/leptos/" target="_blank">
-                    <img src="public/leptos.svg" class="logo leptos" alt="Leptos logo"/>
-                </a>
-            </div>
-            <p>"Click on the Tauri and Leptos logos to learn more."</p>
-
-            <form class="row" on:submit=greet>
+            <form on:submit=move |ev| {
+                ev.prevent_default();
+                add();
+            }>
                 <input
-                    id="greet-input"
-                    placeholder="Enter a name..."
-                    on:input=update_name
+                    inputmode="url"
+                    autocapitalize="off"
+                    placeholder="https://example.com"
+                    prop:value=input
+                    on:input=move |ev| set_input.set(event_target_value(&ev))
                 />
-                <button type="submit">"Greet"</button>
+                <button type="submit">"Add"</button>
             </form>
-            <p>{ move || greet_msg.get() }</p>
+
+            {move || error.get().map(|message| view! { <p class="error"> "⚠️ " {message}</p>})}
+
+            <ul>
+                {move || {
+                    monitors
+                        .get()
+                        .into_iter()
+                        .map(|monitor| monitor_row(monitor, remove))
+                        .collect_view()
+                }}
+            </ul>
         </main>
+    }
+}
+
+fn monitor_row(monitor: Monitor, remove: impl Fn(i64) + Copy + 'static) -> impl IntoView {
+    let status = monitor.status();
+    let color = format!("#{:06x}", status.color());
+    let detail = format!("{} {}", status.label(), monitor.detail());
+    let id = monitor.id;
+
+    view! {
+        <li class="monitor">
+            <span class="dot" style:background-color=color></span>
+            <div class="info">
+                <div class="url">{monitor.url}</div>
+                <div class="detail">{detail}</div>
+            </div>
+            <button class="remove" on:click=move |_| remove(id)>"Remove"</button>
+        </li>
     }
 }
